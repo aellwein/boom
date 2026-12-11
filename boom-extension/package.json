@@ -12,8 +12,8 @@
     "e2e": "npm run build && playwright test -c e2e/playwright.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@types/chrome": "^0.3.9",
+    "@playwright/test": "^1.65.2",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
   }
