@@ -1,7 +1,7 @@
 //! Applies repo changes to the browser. The browser operations are passed
 //! in, so this logic is tested without `chrome.bookmarks`.
 
-import { ROOT_IDS } from "./overwrite-plan.js";
+import { ROOT_FOLDERS, ROOT_IDS } from "./overwrite-plan.js";
 import type { RepoChange } from "./protocol.js";
 
 /// Repo path to browser bookmark ID.
@@ -67,6 +67,13 @@ export async function applyRepoChanges(
       case "create_folder": {
         // Already mapped, for example a root folder: nothing to create.
         if (idMap[change.path] !== undefined) {
+          break;
+        }
+        // A top-level root folder is the browser root itself. Creating it would
+        // add a new folder, and its index would not fit under the root.
+        const root = change.parent === null ? ROOT_FOLDERS[change.title] : undefined;
+        if (root !== undefined) {
+          idMap[change.path] = root;
           break;
         }
         const id = await ops.create({

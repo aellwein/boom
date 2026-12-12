@@ -55,6 +55,18 @@ test("a folder that is already mapped, such as a root, is not created again", as
   assert.deepEqual(calls, []);
 });
 
+test("an unmapped top-level root folder maps to its browser root, not a new folder", async () => {
+  const { ops, calls } = fakeOps();
+  const idMap = rootMap();
+  await applyRepoChanges(
+    [{ op: "create_folder", path: "0020_other", parent: null, index: 1, title: "other" }],
+    idMap,
+    ops,
+  );
+  assert.deepEqual(calls, []);
+  assert.equal(idMap["0020_other"], ROOT_IDS.other);
+});
+
 test("a removed bookmark is removed from the browser and the map", async () => {
   const { ops, calls } = fakeOps();
   const idMap: IdMap = { ...rootMap(), "0010_bookmarks-bar/0010_Docs.toml": "7" };
