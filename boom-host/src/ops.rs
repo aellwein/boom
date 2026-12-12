@@ -209,7 +209,7 @@ pub fn repo_entries(config_path: &Path) -> Result<Vec<RepoEntry>, String> {
     let config = config_show(config_path)?;
     let repo_path = repo_path(&config)?;
     let nodes = boom_bookmarks::read_tree(repo_path).map_err(|err| err.to_string())?;
-    Ok(boom_bookmarks::flatten(&nodes)
+    Ok(without_empty_folders(boom_bookmarks::flatten(&nodes))
         .into_iter()
         .map(|(path, entry)| match entry {
             Entry::Folder => RepoEntry {
@@ -226,6 +226,37 @@ pub fn repo_entries(config_path: &Path) -> Result<Vec<RepoEntry>, String> {
             },
         })
         .collect())
+}
+
+/// Drops empty folders, except the three top-level roots. Git does not store
+/// empty folders, so the repo has no entry for them. The working directory
+/// still has them after a write, and the extension skips empty browser folders
+/// when it pairs IDs (see id-map.ts). The roots are kept, because the extension
+/// maps them to the browser roots even while they are empty.
+fn without_empty_folders(flat: BTreeMap<PathBuf, Entry>) -> BTreeMap<PathBuf, Entry> {
+    let bookmark_paths: Vec<PathBuf> = flat
+        .iter()
+        .filter(|(_, entry)| matches!(entry, Entry::Bookmark(_)))
+        .map(|(path, _)| path.clone())
+        .collect();
+    flat.into_iter()
+        .filter(|(path, entry)| match entry {
+            Entry::Bookmark(_) => true,
+            Entry::Folder => {
+                is_root_folder(path)
+                    || bookmark_paths
+                        .iter()
+                        .any(|bookmark| bookmark.starts_with(path))
+            }
+        })
+        .collect()
+}
+
+/// True for a top-level folder that is one of the three browser roots.
+fn is_root_folder(path: &Path) -> bool {
+    path.parent()
+        .is_some_and(|parent| parent.as_os_str().is_empty())
+        && ROOT_FOLDER_NAMES.contains(&title_from_path(path).as_str())
 }
 
 /// A repo path with `/` between components, on every platform. The
@@ -440,6 +471,38 @@ mod tests {
     use git2::RepositoryInitOptions;
 
     use super::*;
+
+    #[test]
+    fn empty_folders_are_not_listed() {
+        let bookmark = Entry::Bookmark(boom_bookmarks::Bookmark {
+            title: "a".into(),
+            url: "https://example.com/a".into(),
+        });
+        let mut flat = BTreeMap::new();
+        flat.insert(PathBuf::from("0010_bookmarks-bar"), Entry::Folder);
+        flat.insert(
+            PathBuf::from("0010_bookmarks-bar/0010_Empty"),
+            Entry::Folder,
+        );
+        flat.insert(PathBuf::from("0020_other"), Entry::Folder);
+        flat.insert(PathBuf::from("0030_Full"), Entry::Folder);
+        flat.insert(PathBuf::from("0030_Full/0010_a.toml"), bookmark);
+
+        let kept: Vec<String> = without_empty_folders(flat)
+            .keys()
+            .map(|path| path.display().to_string())
+            .collect();
+
+        assert_eq!(
+            kept,
+            vec![
+                "0010_bookmarks-bar",
+                "0020_other",
+                "0030_Full",
+                "0030_Full/0010_a.toml",
+            ]
+        );
+    }
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = env::temp_dir().join(format!("boom-ops-{name}-{}", process::id()));
